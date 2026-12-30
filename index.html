@@ -47,15 +47,31 @@
     font:inherit; font-size:12.5px; padding:7px 11px; border-radius:999px; border:1px solid var(--line);
     background:#fff; color:#374151;
   }
+  .hbtns{display:flex; align-items:center; gap:6px}
   #map{flex:1; min-height:0; background:#eef0ee}
   .photos{display:grid; gap:8px; margin:10px 0 4px}
   .photos img{width:100%; border-radius:10px; display:block; border:1px solid var(--line)}
-  .agenda{margin:0; border-bottom:1px solid #fcd34d; background:#fffbeb; padding:8px 12px; flex:0 0 auto}
-  .agenda h3{margin:0 0 6px; font-size:12.5px; color:#92400e; font-weight:700}
-  .agenda ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px}
-  .agenda li{display:flex; gap:8px; align-items:baseline; font-size:13px; cursor:pointer}
+  .lead{position:relative}
+  .lead .del{position:absolute; top:8px; left:8px; width:26px; height:26px; border-radius:50%; background:#fee2e2; color:#b91c1c;
+    display:grid; place-items:center; font-size:13px; line-height:1; border:1px solid #fecaca}
+  .restore{margin:10px 0 0; font-size:12.5px; color:#6b7280; display:flex; gap:8px; align-items:center}
+  .restore button{font:inherit; font-size:12.5px; padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:#fff; color:#374151}
+  .agenda{margin:0}
+  .agenda h3{margin:0 0 8px; font-size:14px; color:#92400e; font-weight:700}
+  .agenda ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+  .agenda li{display:flex; gap:10px; align-items:baseline; font-size:14px; cursor:pointer; padding:10px 0; border-bottom:1px solid var(--line)}
+  .agenda li:last-child{border-bottom:0}
   .agenda .when{font-weight:700; white-space:nowrap; color:#111827}
   .agenda .who{color:#374151; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #agendaBtn{border:1px solid #fcd34d; background:#fffbeb; color:#92400e; font-weight:700}
+  #agendaModal{position:fixed; inset:0; z-index:1000; background:rgba(17,24,39,.45); display:none; align-items:center; justify-content:center; padding:18px}
+  #agendaModal.open{display:flex}
+  #agendaModal .card{background:#fff; width:100%; max-width:420px; border-radius:16px; padding:16px 18px 18px; box-shadow:0 18px 40px rgba(0,0,0,.25); position:relative}
+  #agendaModal .x{position:absolute; top:10px; left:10px; border:0; background:#f3f4f6; width:30px; height:30px; border-radius:50%; font-size:15px}
+  @media (max-width:859px){
+    #agendaModal{align-items:flex-end; padding:0}
+    #agendaModal .card{max-width:none; border-radius:18px 18px 0 0; padding:18px 18px 26px}
+  }
   .sheet{
     border-top:1px solid var(--line); background:#fff; max-height:52dvh; display:flex; flex-direction:column;
   }
@@ -152,13 +168,15 @@
 </div>
 
 <div id="app" hidden>
-  <div class="agenda" id="agenda" hidden></div>
   <header>
     <div>
       <h1>לידים לדירה</h1>
       <div class="sub" id="sub">תל אביב</div>
     </div>
-    <button id="lock" type="button">נעילה</button>
+    <div class="hbtns">
+      <button id="agendaBtn" type="button" hidden>📅 יומן צפיות</button>
+      <button id="lock" type="button">נעילה</button>
+    </div>
   </header>
   <div id="map"></div>
   <div class="sheet">
@@ -167,6 +185,13 @@
       <div class="row" id="chips"></div>
     </div>
     <div class="list" id="list"></div>
+  </div>
+</div>
+
+<div id="agendaModal" role="dialog" aria-modal="true">
+  <div class="card">
+    <button class="x" id="agendaX" type="button" aria-label="סגירה">✕</button>
+    <div class="agenda" id="agenda"></div>
   </div>
 </div>
 
@@ -304,9 +329,21 @@ function start(){
 }
 
 /* ---------- render ---------- */
+const REMOVED_KEY = "removedLeads";
+function removedIds(){
+  try { return new Set(JSON.parse(localStorage.getItem(REMOVED_KEY) || "[]")); } catch (e) { return new Set(); }
+}
+function saveRemoved(set){ try { localStorage.setItem(REMOVED_KEY, JSON.stringify([...set])); } catch (e) {} }
+function removeLead(id){
+  const set = removedIds(); set.add(id); saveRemoved(set);
+  closeDetail(); closeAgenda(); render();
+}
+
 function visible(){
   const q = state.q.trim().toLowerCase();
+  const gone = removedIds();
   return DATA.leads.filter(l => {
+    if (gone.has(l.id)) return false;
     if (state.status !== "all" && (l.status || "new") !== state.status) return false;
     if (!q) return true;
     return [l.title,l.address,l.area,l.source,l.notes,l.contact,l.channel,l.handle]
@@ -328,16 +365,23 @@ function renderAgenda(){
     items.push({ lead: l, dt: new Date(y, m - 1, d, hh || 0, mm || 0), v });
   }));
   items.sort((a, b) => a.dt - b.dt);
-  const el = $("#agenda");
-  if (!items.length) { el.hidden = true; el.innerHTML = ""; return; }
+  const el = $("#agenda"), btn = $("#agendaBtn");
+  if (!items.length) { el.innerHTML = ""; btn.hidden = true; return; }
+  btn.hidden = false;
   el.hidden = false;
   el.innerHTML = `<h3>יומן צפיות</h3><ul>` + items.map(it => {
     const wd = it.dt.toLocaleDateString("he-IL", { weekday: "short" });
     const dd = it.dt.toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
     return `<li data-id="${esc(it.lead.id)}"><span class="when">${esc(wd)} ${esc(dd)} · ${esc(it.v.time || "")}</span><span class="who">${esc(it.lead.title || it.lead.address || "")}</span></li>`;
   }).join("") + `</ul>`;
-  el.querySelectorAll("li").forEach(li => li.onclick = () => openDetail(li.dataset.id));
+  el.querySelectorAll("li").forEach(li => li.onclick = () => { closeAgenda(); openDetail(li.dataset.id); });
 }
+
+function openAgenda(){ $("#agendaModal").classList.add("open"); }
+function closeAgenda(){ $("#agendaModal").classList.remove("open"); }
+$("#agendaBtn").onclick = openAgenda;
+$("#agendaX").onclick = closeAgenda;
+$("#agendaModal").addEventListener("click", (e) => { if (e.target.id === "agendaModal") closeAgenda(); });
 
 function render(){
   renderAgenda();
@@ -384,9 +428,30 @@ function render(){
         <span class="sub2">${esc([l.contact, d != null ? d.toFixed(1) + " ק״מ מהבית" : null].filter(Boolean).join(" · "))}</span>
       </span>
       <span class="price">${esc(money(l.price) || "")}</span>
+      <span class="del" data-del="${esc(l.id)}" title="הסר מהמפה" aria-label="הסר מהמפה">✕</span>
     </button>`;
   }).join("");
-  list.querySelectorAll(".lead").forEach(el => el.onclick = () => openDetail(el.dataset.id));
+  list.querySelectorAll(".lead").forEach(el => el.onclick = (ev) => {
+    if (ev.target.closest("[data-del]")) return;
+    openDetail(el.dataset.id);
+  });
+  list.querySelectorAll("[data-del]").forEach(d => d.onclick = (ev) => {
+    ev.stopPropagation();
+    const l = DATA.leads.find(x => x.id === d.dataset.del);
+    if (l && confirm("להסיר את הליד הזה מהמפה במכשיר הזה?")) removeLead(d.dataset.del);
+  });
+
+  const gone = removedIds();
+  const shown = [...gone].filter(id => (DATA.leads || []).some(l => l.id === id));
+  const old = list.querySelector(".restore");
+  if (old) old.remove();
+  if (shown.length) {
+    const div = document.createElement("div");
+    div.className = "restore";
+    div.innerHTML = `<span>${shown.length} לידים הוסרו במכשיר הזה</span><button type="button" id="restoreAll">שחזור</button>`;
+    list.appendChild(div);
+    div.querySelector("#restoreAll").onclick = () => { saveRemoved(new Set()); render(); };
+  }
 }
 
 function openDetail(id){
@@ -422,11 +487,14 @@ function openDetail(id){
       ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">וואטסאפ</a>` : ""}
       ${ig ? `<a href="${ig}" target="_blank" rel="noopener">אינסטגרם</a>` : ""}
       ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">למודעה</a>` : ""}
+      <button type="button" id="delLead" style="color:#b91c1c">הסר מהמפה</button>
     </div>
     ${(l.photos && l.photos.length) ? `<div class="photos">${l.photos.map(p => `<img alt="" src="${String(p).startsWith("data:") ? p : "data:image/jpeg;base64," + p}">`).join("")}</div>` : ""}
     ${l.notes ? `<div class="notes">${esc(l.notes)}</div>` : ""}
   `;
   $("#x").onclick = closeDetail;
+  const delBtn = $("#delLead");
+  if (delBtn) delBtn.onclick = () => { if (confirm("להסיר את הליד הזה מהמפה במכשיר הזה?")) removeLead(l.id); };
   $("#detail").classList.add("open");
   if (hasCoords(l)) map.flyTo([num(l.lat), num(l.lng)], 16, { duration:.5 });
 }
