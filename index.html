@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>לידים לדירה — תל אביב</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e5e7eb; --chip:#f3f4f6;
+    --accent:#1f2937; --blue:#2563eb; --teal:#0f766e;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"Heebo","Assistant",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    color:var(--ink); background:var(--bg); overflow:hidden;
+  }
+  /* ---------- gate ---------- */
+  #gate{
+    position:fixed; inset:0; z-index:1000; background:#fff; display:flex; align-items:center; justify-content:center;
+    padding:24px;
+  }
+  #gate .box{width:100%; max-width:360px; text-align:center}
+  #gate h1{font-size:20px; margin:0 0 6px}
+  #gate p{font-size:13.5px; color:var(--muted); margin:0 0 18px; line-height:1.6}
+  #gate input{
+    width:100%; padding:14px 16px; font:inherit; font-size:16px; border:1px solid var(--line);
+    border-radius:12px; text-align:center; background:#fafafa;
+  }
+  #gate button{
+    width:100%; margin-top:10px; padding:14px; font:inherit; font-size:16px; font-weight:600;
+    border:0; border-radius:12px; background:var(--accent); color:#fff;
+  }
+  #gate .err{color:#b91c1c; font-size:13px; margin-top:10px; min-height:18px}
+  /* ---------- shell ---------- */
+  #app{display:flex; flex-direction:column; height:100dvh}
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 14px; border-bottom:1px solid var(--line); background:#fff;
+  }
+  header h1{font-size:16px; margin:0}
+  header .sub{font-size:11.5px; color:var(--muted); margin-top:1px}
+  header button{
+    font:inherit; font-size:12.5px; padding:7px 11px; border-radius:999px; border:1px solid var(--line);
+    background:#fff; color:#374151;
+  }
+  #map{flex:1; min-height:0; background:#eef0ee}
+  .sheet{
+    border-top:1px solid var(--line); background:#fff; max-height:52dvh; display:flex; flex-direction:column;
+  }
+  .controls{padding:10px 12px 6px; display:flex; flex-direction:column; gap:8px}
+  .search{
+    width:100%; padding:11px 14px; font:inherit; font-size:15px; border:1px solid var(--line);
+    border-radius:12px; background:#fafafa;
+  }
+  .row{display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none}
+  .row::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto; border:1px solid var(--line); background:#fff; color:#374151; border-radius:999px;
+    padding:7px 12px; font:inherit; font-size:13px; display:inline-flex; align-items:center; gap:6px;
+  }
+  .chip[aria-pressed="true"]{background:var(--accent); color:#fff; border-color:var(--accent)}
+  .chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .list{overflow-y:auto; padding:6px 12px calc(20px + var(--safe-bottom)); -webkit-overflow-scrolling:touch}
+  .lead{
+    display:flex; gap:10px; align-items:flex-start; width:100%; text-align:right; font:inherit; color:inherit;
+    background:#fff; border:1px solid var(--line); border-radius:14px; padding:11px 12px; margin-bottom:8px;
+  }
+  .lead.active{border-color:#111827; box-shadow:0 2px 10px rgba(0,0,0,.06)}
+  .num{
+    flex:0 0 auto; width:26px; height:26px; border-radius:9px; display:grid; place-items:center;
+    color:#fff; font-size:12.5px; font-weight:600; background:var(--c,#2563eb);
+  }
+  .body{flex:1; min-width:0}
+  .title{font-size:15px; font-weight:600; line-height:1.35}
+  .meta{font-size:12.5px; color:#4b5563; margin-top:2px}
+  .sub2{font-size:12px; color:var(--muted); margin-top:2px}
+  .price{font-weight:700; font-size:14.5px; white-space:nowrap}
+  .empty{padding:22px 16px; color:#4b5563; font-size:13.5px; line-height:1.7; border:1px dashed var(--line); border-radius:14px}
+  .empty b{display:block; color:var(--ink); font-size:15px; margin-bottom:6px}
+  /* detail sheet */
+  #detail{
+    position:fixed; inset:0; z-index:900; background:rgba(17,24,39,.35); display:none; align-items:flex-end;
+  }
+  #detail.open{display:flex}
+  #detail .card{
+    width:100%; max-height:88dvh; overflow-y:auto; background:#fff; border-radius:18px 18px 0 0;
+    padding:16px 16px calc(20px + var(--safe-bottom));
+  }
+  #detail h2{font-size:18px; margin:0 0 4px}
+  #detail .addr{font-size:13.5px; color:var(--muted); margin-bottom:12px}
+  .facts{display:grid; grid-template-columns:auto 1fr; gap:8px 12px; font-size:14px; margin-bottom:14px}
+  .facts dt{color:var(--muted); font-size:13px}
+  .facts dd{margin:0}
+  .actions{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 4px}
+  .actions a, .actions button{
+    flex:1 1 auto; min-width:120px; text-align:center; padding:13px 14px; border-radius:12px; font:inherit;
+    font-size:15px; font-weight:600; text-decoration:none; border:1px solid var(--line); color:#111827; background:#fff;
+  }
+  .actions a.primary{background:#111827; color:#fff; border-color:#111827}
+  .actions a.wa{background:#25D366; color:#fff; border-color:#25D366}
+  .notes{font-size:13.5px; color:#374151; line-height:1.7; border-top:1px solid var(--line); padding-top:10px; margin-top:6px}
+  .close{position:sticky; top:0; float:left; border:0; background:#f3f4f6; width:32px; height:32px; border-radius:50%; font-size:16px}
+  /* map bits */
+  .pin{
+    width:30px;height:30px;border-radius:50% 50% 50% 5px; transform:rotate(45deg);
+    background:var(--c,#2563eb); border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3);
+    display:grid;place-items:center;
+  }
+  .pin span{transform:rotate(-45deg); color:#fff; font:600 12px/1 "Heebo",Arial,sans-serif}
+  .pin.mine{border-radius:50%; background:var(--teal); transform:none}
+  .pin.mine span{transform:none; font-size:15px}
+  .hood-label{
+    background:rgba(255,255,255,.92); border:1.5px solid currentColor; border-radius:7px; padding:1px 7px;
+    font-size:11px; font-weight:600; white-space:nowrap; transform:translate(-50%,-50%); display:inline-block;
+  }
+  .leaflet-tooltip.lm-tip{background:#fff;border:1px solid #d4d4d8;color:#18181b;font-size:11px;padding:1px 6px;box-shadow:none;font-family:inherit}
+  .leaflet-tooltip.lm-tip::before{display:none}
+  @media (min-width:860px){
+    #app{flex-direction:row-reverse}
+    .sheet{width:400px; max-height:none; border-top:0; border-inline-start:1px solid var(--line)}
+    .list{flex:1}
+    #map{flex:1}
+    header{position:absolute; top:12px; right:412px; z-index:600; border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 16px rgba(0,0,0,.08)}
+  }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="box">
+    <h1>לידים לדירה — תל אביב</h1>
+    <p>הדף הזה מוצפן. הזינו את הסיסמה שקיבלתם כדי לפתוח את המפה והלידים.</p>
+    <input id="pw" type="password" inputmode="text" autocomplete="current-password" placeholder="סיסמה" aria-label="סיסמה">
+    <button id="go" type="button">כניסה</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div>
+      <h1>לידים לדירה</h1>
+      <div class="sub" id="sub">תל אביב</div>
+    </div>
+    <button id="lock" type="button">נעילה</button>
+  </header>
+  <div id="map"></div>
+  <div class="sheet">
+    <div class="controls">
+      <input id="q" class="search" type="search" placeholder="חיפוש: רחוב, שכונה, מקור…" aria-label="חיפוש">
+      <div class="row" id="chips"></div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+</div>
+
+<div id="detail" role="dialog" aria-modal="true">
+  <div class="card" id="detailCard"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.enc.js"></script>
+<script>
+const STATUSES = {
+  new:{label:"חדש",color:"#2563eb"}, contacted:{label:"פניתי",color:"#c2410c"},
+  tour:{label:"סיור",color:"#7c3aed"}, rejected:{label:"נפסל",color:"#64748b"}, taken:{label:"תפוס",color:"#0f766e"}
+};
+const HOOD_COLORS = {"הצפון הישן · צפוני":"#2563eb","הצפון הישן · דרומי":"#0ea5e9","לב תל אביב":"#7c3aed","פלורנטין":"#0f766e","כרם התימנים":"#64748b"};
+
+const $ = (s, r=document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (n) => n == null ? null : "₪" + Number(n).toLocaleString("he-IL");
+const num = (v) => v == null || v === "" ? null : Number(v);
+
+let DATA = null, map = null, markers = new Map(), hoodLayer = null, lmLayer = null;
+const state = { status:"all", q:"" };
+
+/* ---------- crypto ---------- */
+const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function unlock(password){
+  const { salt, iv, ct, iterations } = window.ENC;
+  const keyMaterial = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt: b64(salt), iterations: iterations || 200000, hash:"SHA-256" },
+    keyMaterial, { name:"AES-GCM", length:256 }, false, ["decrypt"]
+  );
+  const plain = await crypto.subtle.decrypt({ name:"AES-GCM", iv: b64(iv) }, key, b64(ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+$("#go").onclick = async () => {
+  const pw = $("#pw").value.trim();
+  if (!pw) return;
+  $("#err").textContent = "";
+  $("#go").disabled = true;
+  try {
+    DATA = await unlock(pw);
+    sessionStorage.setItem("k", pw);
+    start();
+  } catch (e) {
+    $("#err").textContent = "סיסמה שגויה";
+  } finally {
+    $("#go").disabled = false;
+  }
+};
+$("#pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#go").click(); });
+$("#lock").onclick = () => { sessionStorage.removeItem("k"); location.reload(); };
+
+(async function boot(){
+  const saved = sessionStorage.getItem("k");
+  if (!saved) return;
+  try { DATA = await unlock(saved); start(); } catch (e) { sessionStorage.removeItem("k"); }
+})();
+
+/* ---------- map ---------- */
+function distanceKm(a, b, c, d){
+  if ([a,b,c,d].some(v => v == null || isNaN(v))) return null;
+  const R=6371, r=x=>x*Math.PI/180;
+  const dLat=r(c-a), dLon=r(d-b);
+  const h=Math.sin(dLat/2)**2 + Math.cos(r(a))*Math.cos(r(c))*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(h), Math.sqrt(1-h));
+}
+const hasCoords = (l) => l.lat != null && l.lng != null && !isNaN(num(l.lat)) && !isNaN(num(l.lng));
+
+function start(){
+  $("#gate").style.display = "none";
+  $("#app").hidden = false;
+  const place = DATA.place;
+  $("#sub").textContent = `תל אביב · ${DATA.leads.length} לידים · עודכן ${DATA.updated}`;
+
+  map = L.map("map", { zoomControl:true, scrollWheelZoom:true }).setView([place.lat, place.lng], 15);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+
+  hoodLayer = L.layerGroup().addTo(map);
+  (DATA.hoods || []).forEach(f => {
+    const color = HOOD_COLORS[f.properties.name] || "#787878";
+    f.geometry.coordinates.forEach(ring => {
+      L.polygon(ring.map(([lng, lat]) => [lat, lng]), {
+        color, weight:1.6, opacity:.7, fillColor:color, fillOpacity:.07, interactive:false
+      }).addTo(hoodLayer);
+    });
+    const big = f.geometry.coordinates.reduce((a,b) => b.length > a.length ? b : a);
+    const cx = big.reduce((s,p) => s + p[1], 0) / big.length;
+    const cy = big.reduce((s,p) => s + p[0], 0) / big.length;
+    L.marker([cx, cy], { interactive:false, icon: L.divIcon({ className:"", iconSize:[0,0],
+      html:`<div class="hood-label" style="color:${color}">${esc(f.properties.name)}</div>` }) }).addTo(hoodLayer);
+  });
+
+  lmLayer = L.layerGroup().addTo(map);
+  (DATA.landmarks || []).forEach(lm => {
+    L.circleMarker([lm.lat, lm.lng], { radius:4, color:"#fff", weight:2, fillColor:"#3f3f46", fillOpacity:1 })
+      .addTo(lmLayer).bindTooltip(lm.name, { permanent:true, direction:"top", className:"lm-tip", offset:[0,-6] });
+  });
+
+  L.marker([place.lat, place.lng], { zIndexOffset:600,
+    icon: L.divIcon({ className:"", iconSize:[32,32], iconAnchor:[16,16], html:`<div class="pin mine"><span>⌂</span></div>` })
+  }).addTo(map).bindPopup(`<b>${esc(place.label)}</b><br>${esc(place.address)}`);
+
+  const FOCUS = ["הצפון הישן · צפוני","הצפון הישן · דרומי","לב תל אביב"];
+  const b = L.latLngBounds([[place.lat, place.lng]]);
+  (DATA.hoods || []).forEach(f => {
+    if (!FOCUS.includes(f.properties.name)) return;
+    f.geometry.coordinates.forEach(ring => ring.forEach(([lng, lat]) => b.extend([lat, lng])));
+  });
+  DATA.leads.filter(hasCoords).forEach(l => {
+    const ll = L.latLng(num(l.lat), num(l.lng));
+    if (!b.contains(ll)) b.extend(ll);
+  });
+  map.fitBounds(b.pad(0.04), { maxZoom: 16 });
+
+  render();
+  $("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
+  $("#detail").addEventListener("click", e => { if (e.target.id === "detail") closeDetail(); });
+}
+
+/* ---------- render ---------- */
+function visible(){
+  const q = state.q.trim().toLowerCase();
+  return DATA.leads.filter(l => {
+    if (state.status !== "all" && (l.status || "new") !== state.status) return false;
+    if (!q) return true;
+    return [l.title,l.address,l.area,l.source,l.notes,l.contact,l.channel,l.handle]
+      .filter(Boolean).join(" ").toLowerCase().includes(q);
+  });
+}
+
+function metaLine(l){
+  return [l.rooms != null ? `${l.rooms} חד׳` : null, l.size != null ? `${l.size} מ״ר` : null,
+          l.area, l.source, l.channel].filter(Boolean).join(" · ");
+}
+
+function render(){
+  const rows = visible();
+  const withCoords = rows.filter(hasCoords);
+
+  $("#chips").innerHTML = [`<button class="chip" data-s="all" aria-pressed="${state.status==="all"}">הכל (${DATA.leads.length})</button>`]
+    .concat(Object.entries(STATUSES).map(([k,v]) => {
+      const n = DATA.leads.filter(l => (l.status||"new") === k).length;
+      if (!n && state.status !== k) return "";
+      return `<button class="chip" data-s="${k}" aria-pressed="${state.status===k}" style="color:${v.color}"><span class="dot"></span>${v.label} (${n})</button>`;
+    })).join("");
+  $("#chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.status = b.dataset.s; render(); });
+
+  markers.forEach(m => map.removeLayer(m));
+  markers.clear();
+  withCoords.forEach((l, i) => {
+    const st = STATUSES[l.status || "new"];
+    const m = L.marker([num(l.lat), num(l.lng)], {
+      icon: L.divIcon({ className:"", iconSize:[30,30], iconAnchor:[15,30], html:`<div class="pin" style="--c:${st.color}"><span>${i+1}</span></div>` })
+    }).addTo(map);
+    m.on("click", () => openDetail(l.id));
+    markers.set(l.id, m);
+  });
+
+  const list = $("#list");
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty"><b>אין כאן לידים עדיין</b>
+      כל ליד שנשלח — קישור, צילום מסך או טקסט, עם איש קשר וערוץ — נכנס לכאן עם כל הפרטים, מיקום על המפה ומרחק מהבית.</div>`;
+    return;
+  }
+  list.innerHTML = rows.map(l => {
+    const st = STATUSES[l.status || "new"];
+    const idx = withCoords.indexOf(l);
+    const d = distanceKm(DATA.place.lat, DATA.place.lng, num(l.lat), num(l.lng));
+    return `<button class="lead" data-id="${esc(l.id)}">
+      <span class="num" style="--c:${st.color}">${idx >= 0 ? idx + 1 : "·"}</span>
+      <span class="body">
+        <span class="title">${esc(l.title || l.address || "ליד")}</span>
+        <span class="meta">${esc(metaLine(l))}</span>
+        <span class="sub2">${esc([l.contact, d != null ? d.toFixed(1) + " ק״מ מהבית" : null].filter(Boolean).join(" · "))}</span>
+      </span>
+      <span class="price">${esc(money(l.price) || "")}</span>
+    </button>`;
+  }).join("");
+  list.querySelectorAll(".lead").forEach(el => el.onclick = () => openDetail(el.dataset.id));
+}
+
+function openDetail(id){
+  const l = DATA.leads.find(x => x.id === id);
+  if (!l) return;
+  const st = STATUSES[l.status || "new"];
+  const phone = (l.phone || "").replace(/[^\d+]/g, "");
+  const wa = phone ? `https://wa.me/${phone.replace(/^\+/, "")}` : null;
+  const ig = l.handle ? `https://instagram.com/${String(l.handle).replace(/^@/, "")}` : null;
+  const facts = [
+    ["מחיר", money(l.price) || "לא צוין"],
+    ["חדרים / גודל", [l.rooms != null ? `${l.rooms} חד׳` : null, l.size != null ? `${l.size} מ״ר` : null].filter(Boolean).join(" · ") || "—"],
+    ["קומה / כניסה", [l.floor != null ? `קומה ${l.floor}` : null, l.entry].filter(Boolean).join(" · ") || "—"],
+    ["שכונה / כתובת", [l.area, l.address].filter(Boolean).join(" · ") || "—"],
+    ["איש קשר", [l.contact, l.channel].filter(Boolean).join(" · ") || "—"],
+    ["טלפון", l.phone || "—"],
+    ["מקור", [l.source, l.posted].filter(Boolean).join(" · ") || "—"],
+    ["סטטוס", st.label]
+  ];
+  $("#detailCard").innerHTML = `
+    <button class="close" id="x" aria-label="סגירה">✕</button>
+    <h2>${esc(l.title || "ליד")}</h2>
+    <div class="addr">${esc(l.address || "")}</div>
+    <dl class="facts">${facts.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    <div class="actions">
+      ${phone ? `<a class="primary" href="tel:${esc(phone)}">להתקשר</a>` : ""}
+      ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">וואטסאפ</a>` : ""}
+      ${ig ? `<a href="${ig}" target="_blank" rel="noopener">אינסטגרם</a>` : ""}
+      ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">למודעה</a>` : ""}
+    </div>
+    ${l.notes ? `<div class="notes">${esc(l.notes)}</div>` : ""}
+  `;
+  $("#x").onclick = closeDetail;
+  $("#detail").classList.add("open");
+  if (hasCoords(l)) map.flyTo([num(l.lat), num(l.lng)], 16, { duration:.5 });
+}
+function closeDetail(){ $("#detail").classList.remove("open"); }
+</script>
+</body>
+</html>
