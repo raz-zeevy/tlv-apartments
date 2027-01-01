@@ -11,7 +11,8 @@ const {
 } = process.env;
 
 const OWNER = 'raz-zeevy', REPO = 'tlv-apartments', FILE = 'data.enc.js';
-const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE}`;
+const REPO_API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const API = `${REPO_API}/contents/${FILE}`;
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest();
 function keyOk(given) {
@@ -40,8 +41,8 @@ function encryptBlob(payload, password) {
   return `/* encrypted lead data - nothing readable here without the site password */\nwindow.ENC = ${JSON.stringify(enc)};\n`;
 }
 
-async function gh(path = '', init = {}) {
-  const r = await fetch(API + path, {
+async function gh(path = '', init = {}, base = API) {
+  const r = await fetch(base + path, {
     ...init,
     headers: {
       Authorization: `Bearer ${GH_TOKEN}`,
@@ -81,7 +82,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && req.url.startsWith('/log')) {
-      const commits = await gh(`/commits?path=${encodeURIComponent(FILE)}&per_page=20`);
+      const commits = await gh(`/commits?path=${encodeURIComponent(FILE)}&per_page=20`, {}, REPO_API);
       return json(res, 200, commits.map((c) => ({ sha: c.sha.slice(0, 10), date: c.commit.author.date, message: c.commit.message })));
     }
 
