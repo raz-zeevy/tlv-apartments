@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 const {
   GH_TOKEN,            // fine-grained token, Contents: read+write on tlv-apartments
   SITE_PASSWORD,       // the site password (Watermark2!) - used to re-encrypt
-  SYNC_KEY,            // separate key the browser sends; never the site password
   ALLOWED_ORIGIN = 'https://raz-zeevy.github.io',
   PORT = '8080',
 } = process.env;
@@ -16,8 +15,8 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE}`;
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest();
 function keyOk(given) {
-  if (!SYNC_KEY || typeof given !== 'string') return false;
-  const a = sha256(given), b = sha256(SYNC_KEY);
+  if (!SITE_PASSWORD || typeof given !== 'string') return false;
+  const a = sha256(given), b = sha256(SITE_PASSWORD);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
@@ -93,7 +92,7 @@ const server = http.createServer(async (req, res) => {
         req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch (e) { reject(e); } });
         req.on('error', reject);
       });
-      if (!keyOk(body.key)) return json(res, 401, { error: 'bad key' });
+      if (!keyOk(body.password)) return json(res, 401, { error: 'bad password' });
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && /^lead-\d+$/.test(x)) : [];
       if (!ids.length) return json(res, 400, { error: 'no valid ids' });
 
