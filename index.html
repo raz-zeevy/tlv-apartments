@@ -370,7 +370,9 @@ function renderAgenda(){
     if (!y || !m || !d) return;
     items.push({ lead: l, dt: new Date(y, m - 1, d, hh || 0, mm || 0), v });
   }));
-  items.sort((a, b) => a.dt - b.dt);
+  const now = new Date();
+  const upcoming = items.filter(it => it.dt >= now);
+  items.length = 0; items.push(...upcoming.sort((a, b) => a.dt - b.dt));
   const el = $("#agenda"), btn = $("#agendaBtn");
   if (!items.length) { el.innerHTML = ""; btn.hidden = true; return; }
   btn.hidden = false;
